@@ -18,13 +18,15 @@
     --item: 88px;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { margin: 0; }
+  html { background: var(--bg); }
   body {
-    background: radial-gradient(ellipse at top, #1f4a3c, var(--bg) 70%);
+    min-height: 100vh; min-height: 100dvh;
+    background: radial-gradient(ellipse at top, #1f4a3c, var(--bg) 70%) fixed;
     color: var(--cream);
     font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display: flex; align-items: center; justify-content: center;
-    overflow: hidden;
+    display: flex; justify-content: center;
+    overflow-x: hidden;
     -webkit-user-select: none; user-select: none;
   }
 
@@ -38,7 +40,8 @@
   @keyframes fall { to { transform: translate(var(--drift), 105vh); } }
   @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
 
-  main { width: min(520px, 92vw); text-align: center; position: relative; z-index: 1; }
+  /* margin:auto centers vertically when it fits, and scrolls from the top when it doesn't */
+  main { width: min(520px, 92vw); margin: auto; padding: 28px 0; text-align: center; position: relative; z-index: 1; }
   .screen { display: none; }
   .screen.active { display: block; animation: fade .35s ease; }
   @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
@@ -61,7 +64,10 @@
   }
   .name-btn:hover:not(:disabled) { background: rgba(255,255,255,.12); border-color: var(--gold); }
   .name-btn:active:not(:disabled) { transform: scale(.97); }
-  .name-btn .n { display: block; font-family: Georgia, serif; font-size: 26px; font-weight: 700; }
+  .name-btn .n {
+    display: block; font-family: Georgia, serif; font-size: 26px; font-weight: 700;
+    overflow-wrap: anywhere; line-height: 1.15;
+  }
   .name-btn .s {
     display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700;
     padding: 4px 10px; border-radius: 999px; letter-spacing: .02em;
@@ -143,8 +149,11 @@
   .window.spinning .strip { filter: blur(1.4px); }
   .item {
     height: var(--item); display: flex; align-items: center; justify-content: center;
-    font-family: Georgia, serif; font-size: 40px; font-weight: 700; color: var(--ink);
+    font-family: Georgia, serif; font-size: var(--reel-font, 40px); font-weight: 700; color: var(--ink);
+    padding: 0 20px; white-space: nowrap;
   }
+  .item span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .error-list { text-align: left; display: inline-block; margin: 0; }
 
   .result { min-height: 120px; line-height: 1.55; font-size: 17px; }
   .result .big {
@@ -172,12 +181,12 @@
 <main>
   <!-- 1. Who's rolling? -->
   <section class="screen active" id="screen-home">
-    <h1>🎄 Secret Santa 🎄</h1>
+    <h1 id="home-title">Secret Santa</h1>
     <p class="sub">Tap your name to find your secret recipient.<br>One person at a time. No peeking!</p>
     <p class="progress" id="progress"></p>
     <div class="all-done" id="all-done">
       🎁 <strong>Everyone has rolled!</strong><br>
-      Be secretly kind all December. Big reveal on Christmas Day.
+      <span id="all-done-text"></span>
     </div>
     <div class="names" id="names"></div>
     <p class="progress">Forgot your person? Tap your name to see it again.</p>
@@ -200,7 +209,7 @@
   <!-- 3. Slot machine -->
   <section class="screen" id="screen-spin">
     <div class="machine">
-      <div class="machine-top">★ SECRET SANTA ★</div>
+      <div class="machine-top" id="machine-title">★ SECRET SANTA ★</div>
       <div class="lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="window" id="window">
         <div class="strip" id="strip"></div>
@@ -210,19 +219,74 @@
     <div class="result" id="result">
     </div>
   </section>
+
+  <!-- Setup problem (bad CONFIG) -->
+  <section class="screen" id="screen-error">
+    <div class="hush">🛠️</div>
+    <h1>Setup needed</h1>
+    <p class="sub" id="error-text"></p>
+  </section>
 </main>
 
 <script>
 /* ============================================================
    SETTINGS
    ============================================================ */
-const FAMILY = ["B", "Young-Mi", "Hana", "Haru"];
+const CONFIG = {
+  // Everyone taking part. At least 2, and every name must be unique.
+  players: ["B", "Young-Mi", "Hana", "Haru"],
 
-// true  → each roll is independent; one person can be picked by several people.
-// false → everyone is picked exactly once (classic Secret Santa).
-const ALLOW_SHARED_RECIPIENTS = true;
+  // false → classic Secret Santa: everyone gives to exactly one person and
+  //         receives from exactly one person (no one is left out).
+  // true  → each roll is independent; one person can be picked by several people.
+  allowSharedRecipients: false,
 
-const STORAGE_KEY = "secret-santa-2026";
+  // Wording shown in the app
+  title: "Secret Santa",
+  year: 2026,
+  kindnessPeriod: "all December",   // "Do something nice for them ___ …"
+  revealMoment: "on Christmas Day", // "…with a special present ___!"
+
+  // Leave as null to auto-generate from the names, year and mode.
+  // Set your own string if you host several copies on one website.
+  storageKey: null,
+};
+
+/* ============================================================
+   CONFIG CHECKS (don't need to edit below this line)
+   ============================================================ */
+const PLAYERS = CONFIG.players.map(n => String(n).trim()).filter(Boolean);
+const ALLOW_SHARED_RECIPIENTS = !!CONFIG.allowSharedRecipients;
+
+function configProblems() {
+  const problems = [];
+  if (PLAYERS.length < 2) problems.push("Add at least 2 names to <code>players</code>.");
+  const seen = new Set(), dupes = new Set();
+  PLAYERS.forEach(n => {
+    const k = n.toLowerCase();
+    if (seen.has(k)) dupes.add(n);
+    seen.add(k);
+  });
+  if (dupes.size) {
+    problems.push("Each name must be unique. Repeated: " +
+      [...dupes].map(d => `<strong>${escapeHtml(d)}</strong>`).join(", ") +
+      ". Try adding a last initial.");
+  }
+  return problems;
+}
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Small stable hash so a different group or setting gets its own save slot
+function hash(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+const STORAGE_KEY = CONFIG.storageKey ||
+  `secret-santa:${CONFIG.year}:${ALLOW_SHARED_RECIPIENTS ? "shared" : "unique"}:` +
+  hash([...PLAYERS].sort().join("|"));
 
 /* ============================================================
    STATE (saved in this browser so a refresh doesn't lose rolls)
@@ -254,7 +318,7 @@ function shuffle(arr) {
 // Used only when ALLOW_SHARED_RECIPIENTS is false: a pre-shuffled loop
 // (A→B→C→D→A) so nobody gets themselves and the last roller can't get stuck.
 function makeUniqueAssignment() {
-  const order = shuffle(FAMILY);
+  const order = shuffle(PLAYERS);
   const out = {};
   order.forEach((g, i) => { out[g] = order[(i + 1) % order.length]; });
   return out;
@@ -268,11 +332,25 @@ function freshState() {
   };
 }
 
+// Saved data must match the current players; anything that doesn't is dropped
+function isValid(s) {
+  const expectedMode = ALLOW_SHARED_RECIPIENTS ? "shared" : "unique";
+  if (!s || s.mode !== expectedMode || typeof s.results !== "object" || !s.results) return false;
+  if (s.mode === "unique") {
+    if (!s.plan) return false;
+    const keys = Object.keys(s.plan);
+    if (keys.length !== PLAYERS.length) return false;
+    if (!PLAYERS.every(p => PLAYERS.includes(s.plan[p]) && s.plan[p] !== p)) return false;
+  }
+  return Object.entries(s.results).every(([g, r]) =>
+    PLAYERS.includes(g) && PLAYERS.includes(r) && g !== r &&
+    (s.mode === "shared" || s.plan[g] === r));
+}
+
 function loadState() {
   try {
     const s = JSON.parse(store.get(STORAGE_KEY));
-    const expectedMode = ALLOW_SHARED_RECIPIENTS ? "shared" : "unique";
-    if (s && s.mode === expectedMode && s.results) return s;
+    if (isValid(s)) return s;
   } catch {}
   const s = freshState();
   saveState(s);
@@ -284,7 +362,7 @@ let state = loadState();
 
 function pickRecipient(giver) {
   if (state.mode === "unique") return state.plan[giver];
-  const others = FAMILY.filter(n => n !== giver);
+  const others = PLAYERS.filter(n => n !== giver);
   return others[rand(others.length)];
 }
 
@@ -302,7 +380,7 @@ function show(id) {
 function renderHome() {
   const box = $("names");
   box.innerHTML = "";
-  FAMILY.forEach(name => {
+  PLAYERS.forEach(name => {
     const done = !!state.results[name];
     const b = document.createElement("button");
     b.className = "name-btn " + (done ? "done" : "todo");
@@ -312,8 +390,8 @@ function renderHome() {
     box.appendChild(b);
   });
   const count = Object.keys(state.results).length;
-  $("progress").innerHTML = `<strong>${count}</strong> of <strong>${FAMILY.length}</strong> have rolled`;
-  $("all-done").classList.toggle("show", count === FAMILY.length);
+  $("progress").innerHTML = `<strong>${count}</strong> of <strong>${PLAYERS.length}</strong> have rolled`;
+  $("all-done").classList.toggle("show", count === PLAYERS.length);
   resetArm(false);
   show("screen-home");
 }
@@ -338,13 +416,13 @@ $("go").addEventListener("click", () => {
 // Re-show a saved result: reel parked on the recipient, no spin, no re-roll
 function showSaved(name) {
   const recipient = state.results[name];
-  reel.names = shuffle(FAMILY.filter(n => n !== name));
+  reel.names = shuffle(PLAYERS.filter(n => n !== name));
+  show("screen-spin");
   buildStrip(reel.names);
   reel.mode = "done";
   reel.pos = reel.names.length * 2 + reel.names.indexOf(recipient);
   win.classList.remove("spinning");
   renderReel();
-  show("screen-spin");
   land(name, recipient, true);
 }
 
@@ -380,12 +458,25 @@ function buildStrip(names) {
     for (const n of names) {
       const d = document.createElement("div");
       d.className = "item";
-      d.textContent = n;
+      const s = document.createElement("span");
+      s.textContent = n;
+      d.appendChild(s);
       frag.appendChild(d);
     }
   }
   strip.appendChild(frag);
+  fitReelFont(names);
   reel.itemH = strip.firstChild.getBoundingClientRect().height || 88;
+}
+
+// Shrink the reel text so the longest name fits (40px max, 18px min, then ellipsis)
+const measureCtx = document.createElement("canvas").getContext("2d");
+function fitReelFont(names) {
+  const available = (win.clientWidth || 356) - 40; // minus .item side padding
+  measureCtx.font = "700 40px Georgia, serif";
+  const widest = Math.max(...names.map(n => measureCtx.measureText(n).width));
+  const size = Math.max(18, Math.min(40, Math.floor(40 * available / widest)));
+  win.style.setProperty("--reel-font", size + "px");
 }
 
 function renderReel() {
@@ -395,9 +486,13 @@ function renderReel() {
 
 function startRoll(name) {
   // Reel shows everyone except the roller, so you never see your own name
-  reel.names = shuffle(FAMILY.filter(n => n !== name));
+  reel.names = shuffle(PLAYERS.filter(n => n !== name));
+  show("screen-spin");
   buildStrip(reel.names);
   reel.pos = reel.names.length * 2 + rand(reel.names.length);
+  // The slowdown covers up to (12 + group size) names. Spinning at least that
+  // many names per second keeps the stop around 3 seconds for any group size.
+  reel.maxSpeed = Math.max(16, 12 + reel.names.length);
   reel.speed = 0;
   reel.mode = "spinning";
   reel.startedAt = performance.now();
@@ -410,7 +505,6 @@ function startRoll(name) {
   $("stop").addEventListener("click", stopRoll);
   win.classList.remove("win");
   win.classList.add("spinning");
-  show("screen-spin");
 
   let last = performance.now();
   const loop = t => {
@@ -479,8 +573,8 @@ function land(giver, recipient, reminder = false) {
   r.innerHTML = `
     <div>🎁 ${reminder ? "Reminder: you" : "You"} are the Secret Santa for</div>
     <span class="big"></span>
-    <p>Do something nice for them all December without getting caught.<br>
-       Reveal yourself with a special present on Christmas Day!</p>
+    <p>Do something nice for them ${escapeHtml(CONFIG.kindnessPeriod)} without getting caught.<br>
+       Reveal yourself with a special present ${escapeHtml(CONFIG.revealMoment)}!</p>
     <button class="btn gold" id="hide">Got it. Hide this</button>`;
   r.querySelector(".big").textContent = recipient;
   $("hide").addEventListener("click", () => {
@@ -540,7 +634,27 @@ function sparkle() {
   }
 })();
 
-renderHome();
+/* ============================================================
+   START
+   ============================================================ */
+(function start() {
+  const label = `${CONFIG.title} ${CONFIG.year}`.trim();
+  document.title = label;
+  $("home-title").textContent = `🎄 ${CONFIG.title} 🎄`;
+  $("machine-title").textContent = `★ ${CONFIG.title.toUpperCase()} ★`;
+  $("all-done-text").textContent =
+    `Be secretly kind ${CONFIG.kindnessPeriod}. Big reveal ${CONFIG.revealMoment}.`;
+
+  const problems = configProblems();
+  if (problems.length) {
+    $("error-text").innerHTML =
+      `Open this file in a text editor and fix the <code>CONFIG</code> block at the top of the script:<br><br>` +
+      `<ul class="error-list">${problems.map(p => `<li>${p}</li>`).join("")}</ul>`;
+    show("screen-error");
+    return;
+  }
+  renderHome();
+})();
 </script>
 </body>
 </html>
