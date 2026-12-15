@@ -1,6 +1,6 @@
 # 🎄 Secret Santa
 
-A single-file slot machine (`secret-santa.html`) that shows each person who their secret recipient is. It has no dependencies and no server, and it works on GitHub Pages or any static host.
+A single-file HTML/JS slot machine that shows each person who their secret recipient is. No dependencies, no server, and works on GitHub Pages or any static host.
 
 ## The game
 
