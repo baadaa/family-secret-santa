@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa 2026</title>
+<style>
+  :root {
+    --bg: #0f2a22;
+    --cream: #fbf5e9;
+    --red: #c8342b;
+    --red-d: #8f221c;
+    --gold: #e8b84a;
+    --ink: #1d1d1b;
+    --muted: #a9c2b6;
+    --green: #4caf7a;
+    --item: 88px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at top, #1f4a3c, var(--bg) 70%);
+    color: var(--cream);
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* Snow */
+  .snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .flake {
+    position: absolute; top: -10px; border-radius: 50%;
+    background: rgba(255,255,255,.75);
+    animation: fall linear infinite;
+  }
+  @keyframes fall { to { transform: translate(var(--drift), 105vh); } }
+  @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+
+  main { width: min(520px, 92vw); text-align: center; position: relative; z-index: 1; }
+  .screen { display: none; }
+  .screen.active { display: block; animation: fade .35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(30px, 7vw, 42px);
+    margin: 0 0 8px;
+  }
+  .sub { color: var(--muted); margin: 0 0 28px; font-size: 16px; line-height: 1.5; }
+
+  /* Player list */
+  .names { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  .name-btn {
+    appearance: none; border: 2px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.06);
+    color: var(--cream); font: inherit;
+    border-radius: 20px; padding: 20px 12px 16px;
+    cursor: pointer; transition: background .15s, transform .1s, border-color .15s;
+  }
+  .name-btn:hover:not(:disabled) { background: rgba(255,255,255,.12); border-color: var(--gold); }
+  .name-btn:active:not(:disabled) { transform: scale(.97); }
+  .name-btn .n { display: block; font-family: Georgia, serif; font-size: 26px; font-weight: 700; }
+  .name-btn .s {
+    display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px; letter-spacing: .02em;
+  }
+  .name-btn.todo .s { background: var(--gold); color: var(--ink); }
+  .name-btn.done { opacity: .7; }
+  .name-btn.done .s { background: var(--green); color: #fff; }
+
+  .progress { font-size: 15px; color: var(--muted); margin: 0 0 8px; }
+  .progress strong { color: var(--cream); }
+  .all-done {
+    display: none; background: rgba(232,184,74,.15); border: 1px solid var(--gold);
+    border-radius: 16px; padding: 14px 16px; margin: 0 0 16px; line-height: 1.5;
+  }
+  .all-done.show { display: block; }
+
+  /* Buttons */
+  .btn {
+    appearance: none; border: 0; border-radius: 999px;
+    padding: 16px 40px; font: inherit; font-size: 19px; font-weight: 800;
+    letter-spacing: .03em; cursor: pointer;
+    background: var(--red); color: #fff;
+    box-shadow: 0 6px 0 var(--red-d);
+    transition: transform .08s, box-shadow .08s, opacity .2s;
+  }
+  .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--red-d); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.gold { background: var(--gold); color: var(--ink); box-shadow: 0 6px 0 #a9812a; }
+  .btn.gold:active { box-shadow: 0 2px 0 #a9812a; }
+  .link {
+    appearance: none; background: none; border: 0; font: inherit; cursor: pointer;
+    color: var(--muted); text-decoration: underline; font-size: 14px; padding: 10px;
+  }
+  .link.danger { color: #f0a39d; }
+  .stack { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+  /* Slot machine */
+  .machine {
+    background: linear-gradient(#d63c32, #a52920);
+    border-radius: 28px; padding: 18px 22px 22px;
+    box-shadow: 0 18px 40px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.25);
+    margin: 0 auto 26px; max-width: 400px;
+  }
+  .machine-top {
+    font-weight: 800; letter-spacing: .25em; font-size: 13px;
+    color: var(--gold); margin-bottom: 12px;
+  }
+  .lights { display: flex; justify-content: space-between; margin: 0 6px 12px; }
+  .lights i {
+    width: 10px; height: 10px; border-radius: 50%; background: var(--gold);
+    opacity: .35; animation: blink 1s infinite;
+  }
+  .lights i:nth-child(odd) { animation-delay: .5s; }
+  @keyframes blink { 50% { opacity: 1; box-shadow: 0 0 8px var(--gold); } }
+
+  .window {
+    position: relative; height: calc(var(--item) * 3); overflow: hidden;
+    border-radius: 16px; background: var(--cream);
+    box-shadow: inset 0 10px 18px rgba(0,0,0,.25), inset 0 -10px 18px rgba(0,0,0,.25);
+  }
+  .window::before, .window::after {
+    content: ""; position: absolute; left: 0; right: 0; height: var(--item);
+    z-index: 2; pointer-events: none;
+  }
+  .window::before { top: 0; background: linear-gradient(var(--cream) 10%, rgba(251,245,233,0)); }
+  .window::after { bottom: 0; background: linear-gradient(rgba(251,245,233,0), var(--cream) 90%); }
+  .payline {
+    position: absolute; left: 8px; right: 8px; top: var(--item); height: var(--item);
+    border: 3px solid var(--gold); border-radius: 12px; z-index: 3; pointer-events: none;
+    transition: box-shadow .3s, background .3s;
+  }
+  .window.win .payline {
+    background: rgba(232,184,74,.12);
+    box-shadow: 0 0 0 4px rgba(232,184,74,.35), 0 0 34px rgba(232,184,74,.9);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(232,184,74,.2), 0 0 50px rgba(232,184,74,1); } }
+  .strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .window.spinning .strip { filter: blur(1.4px); }
+  .item {
+    height: var(--item); display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, serif; font-size: 40px; font-weight: 700; color: var(--ink);
+  }
+
+  .result { min-height: 120px; line-height: 1.55; font-size: 17px; }
+  .result .big {
+    display: block; font-family: Georgia, serif; font-size: 34px; color: var(--gold);
+    margin: 2px 0 6px;
+  }
+  .result p { margin: 0 0 18px; color: var(--muted); }
+
+  .hush { font-size: 54px; margin-bottom: 4px; }
+
+  /* Sparkle burst on reveal */
+  .spark {
+    position: fixed; pointer-events: none; z-index: 5; font-size: 20px;
+    animation: burst 1.3s ease-out forwards;
+  }
+  @keyframes burst {
+    from { transform: translate(0,0) scale(.6); opacity: 1; }
+    to   { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(200deg); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+
+<main>
+  <!-- 1. Who's rolling? -->
+  <section class="screen active" id="screen-home">
+    <h1>🎄 Secret Santa 🎄</h1>
+    <p class="sub">Tap your name to find your secret recipient.<br>One person at a time. No peeking!</p>
+    <p class="progress" id="progress"></p>
+    <div class="all-done" id="all-done">
+      🎁 <strong>Everyone has rolled!</strong><br>
+      Be secretly kind all December. Big reveal on Christmas Day.
+    </div>
+    <div class="names" id="names"></div>
+    <p class="progress">Forgot your person? Tap your name to see it again.</p>
+    <div class="stack">
+      <button class="link danger" id="reset">Start over</button>
+    </div>
+  </section>
+
+  <!-- 2. Privacy check -->
+  <section class="screen" id="screen-ready">
+    <div class="hush">🤫</div>
+    <h1 id="ready-title">Hi!</h1>
+    <p class="sub" id="ready-sub"></p>
+    <div class="stack">
+      <button class="btn" id="go"></button>
+      <button class="link" id="back">That's not me. Go back</button>
+    </div>
+  </section>
+
+  <!-- 3. Slot machine -->
+  <section class="screen" id="screen-spin">
+    <div class="machine">
+      <div class="machine-top">★ SECRET SANTA ★</div>
+      <div class="lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="window" id="window">
+        <div class="strip" id="strip"></div>
+        <div class="payline"></div>
+      </div>
+    </div>
+    <div class="result" id="result">
+    </div>
+  </section>
+</main>
+
+<script>
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+const FAMILY = ["B", "Young-Mi", "Hana", "Haru"];
+
+// true  → each roll is independent; one person can be picked by several people.
+// false → everyone is picked exactly once (classic Secret Santa).
+const ALLOW_SHARED_RECIPIENTS = true;
+
+const STORAGE_KEY = "secret-santa-2026";
+
+/* ============================================================
+   STATE (saved in this browser so a refresh doesn't lose rolls)
+   ============================================================ */
+const memoryStore = {};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return memoryStore[k] ?? null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { memoryStore[k] = v; } },
+  del(k) { try { localStorage.removeItem(k); } catch { delete memoryStore[k]; } },
+};
+
+function rand(n) {
+  if (window.crypto && crypto.getRandomValues) {
+    const a = new Uint32Array(1);
+    crypto.getRandomValues(a);
+    return a[0] % n;
+  }
+  return Math.floor(Math.random() * n);
+}
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Used only when ALLOW_SHARED_RECIPIENTS is false: a pre-shuffled loop
+// (A→B→C→D→A) so nobody gets themselves and the last roller can't get stuck.
+function makeUniqueAssignment() {
+  const order = shuffle(FAMILY);
+  const out = {};
+  order.forEach((g, i) => { out[g] = order[(i + 1) % order.length]; });
+  return out;
+}
+
+function freshState() {
+  return {
+    mode: ALLOW_SHARED_RECIPIENTS ? "shared" : "unique",
+    plan: ALLOW_SHARED_RECIPIENTS ? null : makeUniqueAssignment(),
+    results: {}, // giver -> recipient, filled as people roll
+  };
+}
+
+function loadState() {
+  try {
+    const s = JSON.parse(store.get(STORAGE_KEY));
+    const expectedMode = ALLOW_SHARED_RECIPIENTS ? "shared" : "unique";
+    if (s && s.mode === expectedMode && s.results) return s;
+  } catch {}
+  const s = freshState();
+  saveState(s);
+  return s;
+}
+function saveState(s) { store.set(STORAGE_KEY, JSON.stringify(s)); }
+
+let state = loadState();
+
+function pickRecipient(giver) {
+  if (state.mode === "unique") return state.plan[giver];
+  const others = FAMILY.filter(n => n !== giver);
+  return others[rand(others.length)];
+}
+
+/* ============================================================
+   SCREENS
+   ============================================================ */
+const $ = id => document.getElementById(id);
+let currentPlayer = null;
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  $(id).classList.add("active");
+}
+
+function renderHome() {
+  const box = $("names");
+  box.innerHTML = "";
+  FAMILY.forEach(name => {
+    const done = !!state.results[name];
+    const b = document.createElement("button");
+    b.className = "name-btn " + (done ? "done" : "todo");
+    b.innerHTML = `<span class="n"></span><span class="s">${done ? "✓ Rolled" : "Needs to roll"}</span>`;
+    b.querySelector(".n").textContent = name;
+    b.addEventListener("click", () => openReady(name));
+    box.appendChild(b);
+  });
+  const count = Object.keys(state.results).length;
+  $("progress").innerHTML = `<strong>${count}</strong> of <strong>${FAMILY.length}</strong> have rolled`;
+  $("all-done").classList.toggle("show", count === FAMILY.length);
+  resetArm(false);
+  show("screen-home");
+}
+
+function openReady(name) {
+  currentPlayer = name;
+  const done = !!state.results[name];
+  $("ready-title").textContent = `Hi, ${name}!`;
+  $("ready-sub").innerHTML = done
+    ? "You've already rolled. Want to see your person again?<br>Make sure nobody else can see the screen."
+    : "Make sure nobody else can see the screen.<br>When you're ready, start the machine.";
+  $("go").textContent = done ? "Show my person" : "I'm ready. Spin!";
+  show("screen-ready");
+}
+
+$("back").addEventListener("click", renderHome);
+$("go").addEventListener("click", () => {
+  if (state.results[currentPlayer]) showSaved(currentPlayer);
+  else startRoll(currentPlayer);
+});
+
+// Re-show a saved result: reel parked on the recipient, no spin, no re-roll
+function showSaved(name) {
+  const recipient = state.results[name];
+  reel.names = shuffle(FAMILY.filter(n => n !== name));
+  buildStrip(reel.names);
+  reel.mode = "done";
+  reel.pos = reel.names.length * 2 + reel.names.indexOf(recipient);
+  win.classList.remove("spinning");
+  renderReel();
+  show("screen-spin");
+  land(name, recipient, true);
+}
+
+// Two-tap reset so nobody wipes the draw by accident
+let resetArmed = false, resetTimer = null;
+function resetArm(on) {
+  resetArmed = on;
+  clearTimeout(resetTimer);
+  $("reset").textContent = on ? "Tap again to erase every roll" : "Start over";
+  if (on) resetTimer = setTimeout(() => resetArm(false), 4000);
+}
+$("reset").addEventListener("click", () => {
+  if (!resetArmed) return resetArm(true);
+  state = freshState();
+  saveState(state);
+  renderHome();
+});
+
+/* ============================================================
+   SLOT REEL
+   ============================================================ */
+const reel = {
+  names: [], pos: 0, maxSpeed: 16, speed: 0,
+  mode: "idle", raf: null, itemH: 88, startedAt: 0,
+};
+const strip = $("strip"), win = $("window");
+
+function buildStrip(names) {
+  strip.innerHTML = "";
+  const reps = 60;
+  const frag = document.createDocumentFragment();
+  for (let r = 0; r < reps; r++) {
+    for (const n of names) {
+      const d = document.createElement("div");
+      d.className = "item";
+      d.textContent = n;
+      frag.appendChild(d);
+    }
+  }
+  strip.appendChild(frag);
+  reel.itemH = strip.firstChild.getBoundingClientRect().height || 88;
+}
+
+function renderReel() {
+  // pos = index of the item sitting on the gold payline (middle row)
+  strip.style.transform = `translateY(${-(reel.pos - 1) * reel.itemH}px)`;
+}
+
+function startRoll(name) {
+  // Reel shows everyone except the roller, so you never see your own name
+  reel.names = shuffle(FAMILY.filter(n => n !== name));
+  buildStrip(reel.names);
+  reel.pos = reel.names.length * 2 + rand(reel.names.length);
+  reel.speed = 0;
+  reel.mode = "spinning";
+  reel.startedAt = performance.now();
+  renderReel();
+
+  $("result").innerHTML = `
+    <p id="spin-hint">Spinning for <strong></strong>…</p>
+    <button class="btn" id="stop">STOP</button>`;
+  $("result").querySelector("strong").textContent = name;
+  $("stop").addEventListener("click", stopRoll);
+  win.classList.remove("win");
+  win.classList.add("spinning");
+  show("screen-spin");
+
+  let last = performance.now();
+  const loop = t => {
+    if (reel.mode !== "spinning") return;
+    const dt = Math.min((t - last) / 1000, 0.05);
+    last = t;
+    const ramp = Math.min((t - reel.startedAt) / 600, 1); // 0.6s spin-up
+    reel.speed = reel.maxSpeed * ramp;
+    reel.pos += reel.speed * dt;
+    const len = reel.names.length;
+    if (reel.pos > len * 30) reel.pos -= len * 20; // seamless wrap
+    renderReel();
+    reel.raf = requestAnimationFrame(loop);
+  };
+  reel.raf = requestAnimationFrame(loop);
+}
+
+function stopRoll() {
+  if (reel.mode !== "spinning") return;
+  // Let it reach full speed first so a quick tap still feels like a real spin
+  if (performance.now() - reel.startedAt < 600) {
+    setTimeout(stopRoll, 600 - (performance.now() - reel.startedAt));
+    $("stop").disabled = true;
+    return;
+  }
+  reel.mode = "stopping";
+  cancelAnimationFrame(reel.raf);
+  $("stop").disabled = true;
+
+  const giver = currentPlayer;
+  const recipient = pickRecipient(giver);
+  const len = reel.names.length;
+  const ti = reel.names.indexOf(recipient);
+
+  // Find the next copy of the recipient at least ~12 items ahead
+  const p0 = reel.pos;
+  let k = Math.ceil(p0 + 12);
+  while (((k % len) + len) % len !== ti) k++;
+  const dist = k - p0;
+  // Ease-out cubic: initial velocity = 3*dist/duration → match current speed
+  const duration = (3 * dist / reel.speed) * 1000;
+  const t0 = performance.now();
+
+  const anim = t => {
+    const p = Math.min((t - t0) / duration, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    reel.pos = p0 + dist * eased;
+    if (p > 0.55) win.classList.remove("spinning");
+    renderReel();
+    if (p < 1) requestAnimationFrame(anim);
+    else land(giver, recipient);
+  };
+  requestAnimationFrame(anim);
+}
+
+function land(giver, recipient, reminder = false) {
+  reel.mode = "done";
+  if (!reminder) {
+    state.results[giver] = recipient;
+    saveState(state);
+    sparkle();
+  }
+  win.classList.add("win");
+
+  const r = $("result");
+  r.innerHTML = `
+    <div>🎁 ${reminder ? "Reminder: you" : "You"} are the Secret Santa for</div>
+    <span class="big"></span>
+    <p>Do something nice for them all December without getting caught.<br>
+       Reveal yourself with a special present on Christmas Day!</p>
+    <button class="btn gold" id="hide">Got it. Hide this</button>`;
+  r.querySelector(".big").textContent = recipient;
+  $("hide").addEventListener("click", () => {
+    // Clear the name off the page before handing the device over
+    strip.innerHTML = "";
+    r.innerHTML = "";
+    win.classList.remove("win");
+    currentPlayer = null;
+    renderHome();
+  });
+}
+
+// Keyboard: Space / Enter stops the reel
+document.addEventListener("keydown", e => {
+  if ((e.code === "Space" || e.code === "Enter") && reel.mode === "spinning"
+      && $("screen-spin").classList.contains("active")) {
+    e.preventDefault();
+    stopRoll();
+  }
+});
+
+/* ============================================================
+   DECORATION
+   ============================================================ */
+function sparkle() {
+  const rect = win.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  const glyphs = ["✦", "❄", "★", "✧", "🎄", "🎁"];
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement("span");
+    s.className = "spark";
+    s.textContent = glyphs[i % glyphs.length];
+    const a = (Math.PI * 2 * i) / 26, d = 120 + rand(120);
+    s.style.left = cx + "px";
+    s.style.top = cy + "px";
+    s.style.color = i % 2 ? "#e8b84a" : "#fbf5e9";
+    s.style.setProperty("--dx", Math.cos(a) * d + "px");
+    s.style.setProperty("--dy", Math.sin(a) * d + "px");
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1400);
+  }
+}
+
+(function makeSnow() {
+  const box = $("snow");
+  for (let i = 0; i < 45; i++) {
+    const f = document.createElement("div");
+    f.className = "flake";
+    const size = 2 + Math.random() * 4;
+    f.style.width = f.style.height = size + "px";
+    f.style.left = Math.random() * 100 + "vw";
+    f.style.opacity = 0.3 + Math.random() * 0.6;
+    f.style.animationDuration = 8 + Math.random() * 10 + "s";
+    f.style.animationDelay = -Math.random() * 18 + "s";
+    f.style.setProperty("--drift", (Math.random() * 60 - 30) + "px");
+    box.appendChild(f);
+  }
+})();
+
+renderHome();
+</script>
+</body>
+</html>
